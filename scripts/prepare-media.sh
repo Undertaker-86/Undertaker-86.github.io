@@ -82,6 +82,10 @@ fi
 note "$ARMS"
 vid "$R/portfolio/Pic/Nomadz/Nomadz_first_demo.mp4" $S k1-lab 0 12 540 1 30 28 2
 vid "$K/gv2mh_best_grid.mp4"                     $S kick-grid 0 6.6 1280 1 25 26 6.2
+# search kick (pure PPO, 28 Nov): four ball-behind random starts of the exit checkpoint s3_c5_1870 (MuJoCo)
+PS="$R/kicking_t1/outputs/reports/ppo_search_2026-11-28/media"
+vid "$PS/best_behind_s3_c5_1870.mp4"             $S search-behind 0 41.6 960 1 25 29 0.5
+vid "$PS/milestone_s3_c3_1122.mp4"               $S search-mix 0 42.3 960 1 25 29 0.5
 
 # ---------------------------------------------------------------- 2 Header Net
 S=header-net; H="$R/portfolio/resources/header_net"
@@ -114,6 +118,13 @@ vid "$V/slides/videos/localizer_demo.mp4" $S localizer 0 31 1280 1 10 26 29
 vid "$V/slides/videos/hydra_demo.mp4"     $S hydra 0 40 1280 1 10 26 36
 img "$V/figures/failures/3rv_04_bf9a3dd7_q1_compact_seg_G4_r4.png" $S failure-3rv04.png 1800
 img "$V/figures/failures/3rv_12_0f2f271b_q2_compact_seg_G4_r4.png" $S confirm-3rv12.png 1800
+# pose correction + depth trajectory (progress report, 28 Nov)
+VP="$V/progress"
+vid "$VP/media/trajectory_rio10t_10.mp4"   $S trajectory 0 51 1280 1 15 28 50
+vid "$VP/media/recovered-pose.mp4"         $S recovered 0 18 1280 1 15 28 17
+vid "$VP/media/dense_7s_chess_seq-03.mp4"  $S sevenscenes 0 32.8 1280 1 15 28 16
+img "$VP/fig/f11_calibration.png"          $S calibration.png 2000
+img "$VP/fig/f12_confidence_vs_published.png" $S confidence-vs-published.png 2000
 
 # ---------------------------------------------------------------- 6 PDM4AR
 S=pdm4ar; E="$R/ex13_portfolio"

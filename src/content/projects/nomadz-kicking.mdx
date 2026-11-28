@@ -1,10 +1,10 @@
 ---
 title: 'Teaching a humanoid to kick into a goal'
 short: 'NomadZ kicking'
-summary: 'An RL kicking skill for the Booster K1: eight learning approaches compared head-to-head, then the best one (PPO + adversarial motion prior) trained from 40 % to 73 % far-goal rate on a 5 000-shot MuJoCo benchmark.'
+summary: 'An RL soccer skill for the Booster K1: eight kicking methods compared head-to-head, then a full find-the-ball, walk, shoot and stand skill that scores 93 % of far shots from random starts in a second simulator.'
 org: 'ETH Zurich'
 context: 'NomadZ RoboCup team · Motion Control & Robot Learning'
-role: 'Chose the approach, built the tasks, rewards and benchmarks, trained and evaluated every policy'
+role: 'Chose the approach, built the tasks, rewards, curricula and benchmarks, trained and evaluated every policy'
 team: 'NomadZ team (shared training framework); kicking skill by me'
 start: 2026-11-01
 categories: ['Robotics', 'Learning & RL', 'Planning & Control']
@@ -14,12 +14,13 @@ order: 1
 cover: '../../assets/nomadz-kicking/film-a1-poster.jpg'
 coverAlt: 'Camera flying over 100 parallel Isaac Lab training environments, each with a K1 humanoid, a ball and a goal'
 video: 'film-a1'
-headline: '40 → 73 % far-goal rate'
+headline: '93 % far goals from any start'
 metrics:
-  - { value: '73.4 %', label: 'Goals from far (3.75–4.5 m); started at 39.5 %', basis: 'simulation', note: 'mean of 3 × 5 000-shot runs' }
-  - { value: '90.5 %', label: 'Goals from close (1.5–2.25 m); started at 81.2 %', basis: 'simulation' }
-  - { value: '82 %', label: 'All distances, vs. 66.9 % for the best other approach', basis: 'simulation' }
-  - { value: '7 → 0.3 %', label: 'Falls after far kicks', basis: 'simulation' }
+  - { value: '92.7 %', label: 'Far goals from random starts, ball anywhere 0.5–4 m away, behind the robot included', basis: 'simulation', note: 'MuJoCo, mean of 2 × 4 000 episodes' }
+  - { value: '99.3 %', label: 'Ball found within 6 s by head scan and turning', basis: 'simulation' }
+  - { value: '40 → 78 %', label: 'Far goals on the original fixed-start benchmark (3.75–4.5 m)', basis: 'simulation', note: '5 000 shots per validation' }
+  - { value: '99.5 %', label: 'Kicks that end in a balanced neutral stand', basis: 'simulation' }
+  - { value: '0.6 %', label: 'Falls, all phases of the skill', basis: 'simulation' }
 links:
   - { label: 'Detailed technical write-up', href: '/projects/nomadz-kicking/details' }
 codeNote: 'The code lives in the NomadZ team repositories, which are not public.'
@@ -34,6 +35,10 @@ import widePoster from '~/assets/nomadz-kicking/best-wide-poster.jpg';
 import armsPoster from '~/assets/nomadz-kicking/arms-2x2-poster.jpg';
 import gridPoster from '~/assets/nomadz-kicking/kick-grid-poster.jpg';
 import labPoster from '~/assets/nomadz-kicking/k1-lab-poster.jpg';
+import searchPoster from '~/assets/nomadz-kicking/search-behind-poster.jpg';
+import mixPoster from '~/assets/nomadz-kicking/search-mix-poster.jpg';
+import LineChart from '~/components/LineChart.astro';
+import curve from '~/data/charts/search-kick.json';
 
 ## Problem
 
@@ -42,8 +47,10 @@ may still be rolling, plant its support foot, and put the ball **inside a 2.6 m 
 this from its own noisy, delayed camera estimate of the ball, and it must not fall. The K1's firmware ships a scripted
 kick, but it is open-loop: it neither aims nor adapts to where the ball actually is.
 
-The goal was one learned skill that does approach, kick and aim together and survives the jump to a different
-physics engine, as a first step towards the real robot.
+The goal was one learned skill that does the whole job: **find the ball** wherever it is (even behind the robot),
+walk to it, shoot into the goal and **come back to a balanced stand**, and that survives the jump to a different
+physics engine, as a first step towards the real robot. I built it in three steps: pick the learning method (part 1),
+make the kick accurate (part 2), then grow it into the full skill (part 3).
 
 ## Approach
 
@@ -196,9 +203,96 @@ points each, and mesh-shaped foot colliders score a few points below box feet, w
 <Figure
   video={{ slug: 'nomadz-kicking', name: 'k1-lab', poster: labPoster }}
   alt="The real Booster K1 humanoid walking up to a ball on the NomadZ lab field"
-  caption="The Booster K1 on the team's lab field. The learned kick has not been run on hardware yet; every number above is from simulation."
+  caption="The Booster K1 on the team's lab field. The learned skill has not been run on hardware yet; every number on this page is from simulation."
   basis="hardware"
   narrow
+/>
+
+## Part 3: the full skill, from any start
+
+The kick above still assumed the ball was in front of the robot and that the match stops after the shot. A real
+match does not: the ball can be anywhere, including behind, and the robot has to be ready for the next play. So I
+grew the kick into a **search kick**: from a random start 0.5–4 m from the ball, at any heading, the robot finds the
+ball, walks to it, scores and returns to a neutral stand.
+
+<Figure
+  video={{ slug: 'nomadz-kicking', name: 'search-behind', poster: searchPoster }}
+  alt="Four MuJoCo episodes in which the K1 starts with the ball behind it, scans and turns, finds the ball, walks up and kicks it into the goal, then stands still"
+  caption="The final policy on four ball-behind starts: it scans, turns, spots the ball after 1–2 s, touches it at 3.5–5 s and stands still after every kick (three goals, one wide). MuJoCo with the noisy camera model."
+  basis="simulation"
+/>
+
+**Design.**
+
+- **Warm start from the part-2 policy**, then pure PPO. The AMP discriminator had done its job (a natural, stable kick);
+  dropping it left the policy free to learn walking and turning. In part 1, pure PPO from scratch was the worst
+  method. Starting from the motion-prior kick made it the best one.
+- **Network surgery** for the new inputs: a ball memory rotated into the current heading (the old one was wrong after
+  a turn, 1.8 m median error), a 1 s history at 10 Hz, a flag for "already kicked" and the world model's ball
+  estimate at skill start. Old weights were kept and new input columns started at zero.
+- **Scripted head** (track / hold / scan / post-kick), so the policy only controls the 20 body joints.
+- **Curriculum** from the old fixed starts to the full task: wider bearings, then any heading, then longer walks.
+  Promotion was decided from live training statistics, and 40 % of episodes stayed on the old starts so the kick
+  would not be forgotten.
+- **A scripted post-kick stand** blended under the policy (at most 95 % weight, so the policy keeps balance authority).
+  Four reward variants had failed to stop the robot from stepping after the kick.
+
+<LineChart
+  title="Goal rate over training (MuJoCo quick screens)"
+  xLabel="training iteration"
+  yLabel="goal rate (%)"
+  yDomain={[0, 100]}
+  xDomain={[0, 9400]}
+  xTicks={[0, 2000, 4000, 6000, 8000]}
+  yTicks={[0, 25, 50, 75, 100]}
+  series={[
+    { name: 'fixed starts, far', x: curve.it, y: curve.fix_far, tone: 'muted' },
+    { name: 'random starts, far', x: curve.it, y: curve.rand_far, tone: 'accent' },
+  ]}
+  vlines={[
+    { x: 1560, label: 'any heading' },
+    { x: 4862, label: 'stand' },
+    { x: 7480, label: 'ball prior' },
+  ]}
+  height={300}
+  basis="simulation"
+  caption="Every checkpoint screened on 1 000 random starts and 1 000 fixed shots. The surgery cost the kick at first (fixed far 4 %); it came back within one chunk. Training to turn (any heading) made random-start goals take off: behind-start goals went from 10 to 44 % in one chunk."
+/>
+
+Each change came from a diagnosis, one change per chunk, judged on two full validations:
+
+| Change | Why | Effect |
+|---|---|---|
+| Wider foot-friction randomisation (μ 0.1–1.3) | Isaac's ground friction was the same seeded draw in every run, so training never saw slippery floors; 53 % of falls on the μ 0.4 row | falls 3.8 → 2.4 % |
+| Far-heavy shot mix | far shots were the weak spot | random far 68 → 79 % |
+| Larger reward for first seeing the ball | balls ≥ 3.5 m to the side or behind were found only 48–81 % of the time | random far 79 → 88 % |
+| Lower action-noise floor (0.25 → 0.15) | jitter broke the stand | neutral stand 93 → 97 % |
+| World-model ball prior | ~17 % of fixed starts never see the ball (it sits below the camera) | fixed close 84 → 91 % |
+| Time bonus on random starts only | it paid most for an immediate kick from a fixed start, which rewarded rushed strikes | fixed far 69 → 78 %, random far 87 → 92 % |
+| Stand blend weight 0.9 → 0.95 | the stand did not quite settle on fixed starts | fixed-start stand 88 → 99 %, no extra falls |
+
+**Result: every exit target met.** Mean of two full MuJoCo validations (different camera-noise seeds), 4 000
+random-start episodes and 5 000 fixed shots:
+
+| Measure | Target | Final policy |
+|---|---|---|
+| Far goals, random starts | ≥ 80 % | **92.7 %** |
+| Close goals, random starts | ≥ 90 % | **98.0 %** |
+| Ball found within 6 s (behind starts 98.8 %) | ≥ 95 % | **99.3 %** |
+| Clean first touch | ≥ 90 % | **97.8 %** |
+| Median time to touch | ≤ 5 s | **4.05 s** |
+| Neutral stand held 2 s after the kick | ≥ 90 % | **99.5 %** |
+| Falls, all phases | ≤ 2 % | **0.6 %** |
+| Far / close goals, original fixed-start benchmark | ≥ 73 / 90 % | **78.2 / 92.0 %** |
+
+On the original benchmark, the full skill also beats the part-2 kick it started from (73.4 → 78.2 % far, 90.5 → 92.0 %
+close), even though it now also has to search, turn and stand.
+
+<Figure
+  video={{ slug: 'nomadz-kicking', name: 'search-mix', poster: mixPoster }}
+  alt="Four MuJoCo episodes with the ball to the side, in front, to the side and behind the robot; the K1 finds it, scores three times and stands still after each kick"
+  caption="Side, front, side and behind starts (an earlier checkpoint from the same line): three goals and one wide miss, touches after 3–6 s, the stand held after every kick."
+  basis="simulation"
 />
 
 ## What I learned
@@ -209,8 +303,13 @@ points each, and mesh-shaped foot colliders score a few points below box feet, w
   (±1 point) stopped me from "improving" the policy by chance.
 - **Fix the physics before the reward.** An over-wide randomisation range made the task impossible in a third of the
   environments, and no reward change could fix that.
-- **Separate the error budget.** Swapping the camera model showed that ~17 far points are lost in perception. That
-  makes a learned ball estimator the next step, ahead of more kick training.
+- **Separate the error budget.** Swapping the camera model showed that ~17 far points are lost in perception. In
+  part 3, giving the policy the world model's ball estimate recovered much of that on balls it cannot see.
+- **Reuse what a motion prior taught.** Pure PPO from scratch failed; pure PPO warm-started from the AMP kick,
+  with network surgery for the new inputs, became the best policy.
+- **Script what reward cannot fix, but leave the policy in charge.** Four reward variants failed to make the robot
+  stand still after the kick. A scripted stand blended at up to 95 % fixed it without taking balance away from the
+  policy.
 - The [detailed write-up](/projects/nomadz-kicking/details) covers the policy interface, domain randomisation,
   reward terms, the benchmark protocol and the full training changelog.
 - Also in this role: a video → motion pipeline (GVHMR → SMPL, GMR retargeting to the K1, DeepMimic imitation in

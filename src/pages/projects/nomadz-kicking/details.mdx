@@ -5,7 +5,7 @@ description: 'How the Booster K1 kicking skill was specified, trained and evalua
 eyebrow: 'NomadZ · humanoid RL · deep dive'
 back: '/projects/nomadz-kicking'
 backLabel: 'NomadZ kicking'
-updated: '16 Nov 2026'
+updated: '28 Nov 2026'
 ---
 
 import BarCompare from '~/components/BarCompare.astro';
@@ -39,6 +39,7 @@ Isaac Lab training simulator.
 | 12–13 Nov | All arms trained and compared on a 450-scenario direction benchmark. |
 | 13 Nov | Goal task and 5 000-shot goal benchmark; reward hack found and fixed; best arm selected (A1). |
 | 14–16 Nov | Goal reward v2 campaign on A1: far-goal rate 39.5 → 73.4 %. |
+| 27–28 Nov | Search kick: warm start from the best goal policy, network surgery, pure PPO with a start-position curriculum and a scripted post-kick stand. Every exit target met: 92.7 % far goals from random starts, ball found within 6 s in 99.3 %, 78.2 % far on the fixed-start benchmark (summary on the [project page](/projects/nomadz-kicking)). |
 
 <h2 id="interface">Policy interface</h2>
 
@@ -216,5 +217,7 @@ Miss types on far shots: wide 19.4 %, short 6 % (weak contacts around 2.5 m/s), 
 2. **The left foot:** oversample left-foot situations; up to ~5 far points if left-foot kicks scored like right-foot
    ones.
 3. **Foot-contact randomisation** (box vs mesh collider, friction, contact stiffness) for transfer to the real foot.
-4. A one-time run on the locked test split for the final number, a turf measurement of rolling resistance, and then
+4. **Deployment of the search kick:** the post-kick head and stand trigger on the first touch, so the robot needs an
+   on-board touch detector; the scripted stand has to be tested on hardware.
+5. A one-time run on the locked test split for the final number, a turf measurement of rolling resistance, and then
    hardware tests on the K1.
