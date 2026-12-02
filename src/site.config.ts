@@ -33,7 +33,7 @@ export const education = [
     degree: 'B.A.Sc. Mechanical Engineering, Mechatronics Option',
     dates: 'Aug 2022 – May 2026',
     place: 'Vancouver, Canada',
-    detail: 'Graduated with Distinction (Cum Laude), cumulative GPA 91.8 %.',
+    detail: 'Graduated with Distinction (Cum Laude).',
   },
 ];
 

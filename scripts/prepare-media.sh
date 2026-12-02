@@ -149,6 +149,8 @@ vid "$L/video/drive_through_canonical.mp4" $S drive 0 16 960 1 30 29 8
 img "$L/report_figures/ap_curves_all.png"      $S ap-curves.png 1600
 img "$L/report_figures/distance_breakdown.png" $S distance-breakdown.png 1600
 img "$L/report_figures/evolution_scene0.png"   $S evolution.png 1800
+# final validation predictions drawn on the matching KITTI camera images (see scripts/cvaiac_camera/README.md)
+vid "$SITE/.cache/cvaiac-camera/camera.mp4" $S camera 0 70 1280 1 25 27 1.2
 
 # ---------------------------------------------------------------- 9/10 generated chart data (stethoscope, Stoeber)
 python3 -I "$SITE/scripts/make_chart_data.py" "$R" "$SITE/src/data/charts" | tee -a "$LOG"

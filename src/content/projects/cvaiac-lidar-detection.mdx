@@ -12,9 +12,9 @@ categories: ['Perception', 'Learning & RL']
 stack: ['PyTorch', 'PointNet++', 'Two-stage detection', 'RTX 5080', 'Matplotlib / video tooling']
 featured: true
 order: 9
-cover: '../../assets/cvaiac-lidar-detection/drive-poster.jpg'
-coverAlt: 'Virtual camera moving through a LiDAR scan with detected cars boxed in 3D'
-video: 'drive'
+cover: '../../assets/cvaiac-lidar-detection/camera-poster.jpg'
+coverAlt: 'KITTI camera image of a road with the LiDAR detector’s 3D car boxes projected onto it, above a bird’s-eye view of the scan'
+video: 'camera'
 headline: 'Hard AP 76.0 → 96.83'
 metrics:
   - { value: '96.83', label: 'Validation hard AP11 after BEV ensembles + point verifiers (easy 97.08, moderate 96.59)', basis: 'validation' }
@@ -23,7 +23,7 @@ metrics:
   - { value: '72 → 87 %', label: 'Cars localised within IoU 0.5 (all 7 248 val cars)', basis: 'validation' }
   - { value: '22.7 → 12.1 cm', label: 'Median box-centre error', basis: 'validation' }
 codeNote: 'Course solution code is not published, per ETH course policy. No test-set score exists (no Codabench upload).'
-credits: 'Team 13, CVAIAC 2026.'
+credits: 'Team 13, CVAIAC 2026. Camera images: KITTI Vision Benchmark (Geiger et al., CC BY-NC-SA 3.0).'
 ---
 
 import Figure from '~/components/Figure.astro';
@@ -33,6 +33,7 @@ import ap from '~/assets/cvaiac-lidar-detection/ap-curves.png';
 import dist from '~/assets/cvaiac-lidar-detection/distance-breakdown.png';
 import evo from '~/assets/cvaiac-lidar-detection/evolution.png';
 import detectorPoster from '~/assets/cvaiac-lidar-detection/detector-poster.jpg';
+import drivePoster from '~/assets/cvaiac-lidar-detection/drive-poster.jpg';
 
 ## Problem
 
@@ -95,6 +96,21 @@ After the ablation I kept going on the hard cars. Fusing the grid refiner with a
 detectors reached 95.28 hard AP. Training BEV models with matched scene and box augmentation, then rescoring
 detections with an ensemble of learned point verifiers that separate hard true matches from likely false positives,
 reached **96.83 hard AP** (easy 97.08, moderate 96.59) on the same 1 712-frame validation split at 0.5 3D IoU.
+
+## Seeing it on the road
+
+The course data contains only LiDAR, but its labels are KITTI's, so every validation scene matches exactly one KITTI
+frame and its camera image. The video at the top draws the final model's detections (the 96.83 hard-AP run) onto those
+images using the KITTI calibration. The detector never sees the camera; the image is there so you can see which cars
+it found.
+
+The 28 scenes were picked before looking at any predictions: KITTI-ID order, at least four labelled cars, evenly
+spaced. Detections are shown above one confidence threshold, the max-F1 point over all 1 712 validation frames.
+Matching follows the KITTI hard-difficulty rules at 3D IoU 0.5, so heavily occluded or tiny cars are greyed out as
+"not evaluated". Across the 28 scenes the detector finds **125 of 136** evaluated cars with **11** extra
+detections. Over the full validation split, that threshold gives 92 % precision at 92 % recall.
+
+<Figure video={{ slug: 'cvaiac-lidar-detection', name: 'drive', poster: drivePoster }} alt="Virtual camera moving through a LiDAR scan with detected cars boxed in 3D" caption="Fly-through of a validation LiDAR scan with refined detections in 3D (canonical-refinement model)." basis="validation" />
 
 ## What I learned
 
