@@ -1,25 +1,25 @@
 ---
 title: 'Where am I? Relocalizing a camera in a known room'
 short: 'Indoor relocalization'
-summary: 'Camera relocalization in mapped indoor rooms. After a rigorous study showed map uncertainty was not the bottleneck, depth-verified pose correction lifted RIO10 success from 89 to 126 of 150 and 3RScan from 61 % to 72 %.'
+summary: 'How can a camera be almost certain of its location while facing the wrong way? I studied failures in indoor maps and built a depth-based pose solver that took a median of 4.23 ms on a Galaxy S24+ during replay.'
 org: 'ETH Zurich'
 context: 'Vision Algorithms for Mobile Robotics · research project'
-role: 'Hypotheses, methods, experiments, statistics and write-up'
+role: 'Scene graph modelling, pose estimation, Android implementation and evaluation'
 team: 'VAMR project, ETH Zurich'
 start: 2026-11-01
 categories: ['Perception', 'Robotics']
-stack: ['Python', 'DINOv2', 'Point-to-plane ICP', 'Particle filters', 'Hydra (ROS 2)', 'RIO10 · 3RScan · 7-Scenes', 'Paired bootstrap']
+stack: ['C++ / Android NDK', 'Kotlin', 'ARCore', 'Python', 'DINOv2', 'Point-to-plane ICP', 'Particle filters', 'Hydra (ROS 2)', 'RIO10 · 3RScan · 7-Scenes', 'Paired bootstrap']
 featured: true
 order: 3
 cover: '../../assets/scene-graph-localization/trajectory-poster.jpg'
 coverAlt: 'Top-down RIO10 room map with the recorded camera path and the estimates of each method next to the real query image; the new depth trajectory method has 25 of 30 poses correct'
 video: 'trajectory'
-headline: '89 → 126 of 150 correct poses'
+headline: '4.23 ms median pose refinement on Galaxy S24+'
 metrics:
-  - { value: '89 → 126', label: 'Correct poses of 150 on RIO10 (within 0.5 m and 10°); median error 16.8 → 8.5 cm', basis: 'validation', note: 'replication rooms, settings frozen' }
-  - { value: '60.6 → 72.1 %', label: 'Success on 836 fresh 3RScan sequences (+11.5 pp, 95 % CI +9.0 to +14.2)', basis: 'test' }
-  - { value: '831 / 876', label: '7-Scenes frames within 5 cm and 5° from real Kinect depth, second only to DSAC* RGB-D', basis: 'benchmark' }
-  - { value: '0.81', label: 'AUROC of the confidence for spotting wrong poses, on par with RIC-Loc (0.82)', basis: 'validation', note: 'different datasets' }
+  - { value: '4.23 ms', label: 'Median native solver time on a Galaxy S24+ during replay', basis: 'hardware', note: '8.68 ms at the 95th percentile' }
+  - { value: '17.3 → 90.1 %', label: 'Within 5 cm and 5° of depth SLAM on 1,472 recorded 7-Scenes frames', basis: 'hardware', note: 'development replay with cached initial poses' }
+  - { value: '9.9 → 19.0 %', label: 'Within 5 cm and 5° of the structure-from-motion reference on the same frames', basis: 'hardware', note: 'same predictions, different reference' }
+  - { value: '126 / 150', label: 'RIO10 queries within 50 cm and 10° using depth tracking and visual anchors', basis: 'validation', note: 'rendered depth and reference-derived motion' }
 codeNote: 'Project code is not published, per ETH course policy.'
 ---
 
@@ -31,167 +31,164 @@ import trajPoster from '~/assets/scene-graph-localization/trajectory-poster.jpg'
 import recoveredPoster from '~/assets/scene-graph-localization/recovered-poster.jpg';
 import sevenPoster from '~/assets/scene-graph-localization/sevenscenes-poster.jpg';
 import failure from '~/assets/scene-graph-localization/failure-3rv04.png';
-import calibration from '~/assets/scene-graph-localization/calibration.png';
-import vsPublished from '~/assets/scene-graph-localization/confidence-vs-published.png';
 
-## Problem
+## A confident wrong turn
 
-A robot that returns to a room it has mapped before has to answer one question first: **where am I?** Given a few
-camera frames and the room's 3D map, it must recover its pose, and it must know when its answer is wrong. A robot
-that is **wrong and confident** drives into walls.
+On one indoor sequence, my camera estimate was **4.53 metres off and facing 179° the wrong way**.
+The particle filter gave it a confidence score of 0.98. When I added a model of how objects in the map
+could drift together, the score went up to 0.99.
 
-The project started from a semantic particle filter (SG2Loc-style) that matches DINOv2 object labels against a 3D
-scene graph. On real rescanned rooms (RIO10) it found the right pose, within 0.5 m and 10°, for only **89 of 150**
-queries. This page tells how that became **126 of 150**, in two phases:
+That frame stuck with me. I wanted to find out when a robot returning to a familiar room should trust its
+pose, and what it could do to recover. I ended up taking the geometric part of that work onto a phone.
 
-1. **Phase 1: is the map the problem?** A controlled study of map uncertainty. The answer was no, and the study showed
-   what *was* the problem.
-2. **Phase 2: fix the pose itself**, with depth-verified appearance matching and a depth trajectory across frames.
+## Can a better map tell us when to stop?
 
-## Phase 1: finding the real bottleneck
+Imagine mapping a table and two chairs while the camera drifts to the left. All three objects land in the
+wrong place, but the distances between them still look right. A later camera view can match all three
+from the wrong position.
 
-The first hypothesis was that maps built by systems like Hydra are uncertain (objects drift with odometry, chairs
-move), so modelling that uncertainty (shared 4-DoF group transforms plus per-object residuals) should reduce confident
-errors. I tested it to the standard I'd expect from a paper reviewer:
+<Figure video={{ slug: 'scene-graph-localization', name: 'hydra', poster: hydraPoster }} alt="Hydra building a layered 3D scene graph of a Replica room alongside the camera view and semantic labels" caption="I rebuilt the same Replica room with different errors in the mapping trajectory. Nearby objects tended to move together." basis="simulation" />
 
-- **Splits and decision rules fixed before each run**, with locked test sets opened once (502 and 836 sequences).
-- **Common random particles**, so every model reports the same pose and differs only in confidence.
-- **Strong controls:** a second plain seed, a tempered plain filter and matched independent noise.
+I gave each group of objects a shared translation and yaw, then allowed each object a small independent
+error. In a 201-element map, that took **1,081 values** to store, compared with 323,610 for the full
+covariance. I sampled plausible maps and scored each sequence against them with a particle filter based
+on SG2Loc.
 
-<Figure video={{ slug: 'scene-graph-localization', name: 'hydra', poster: hydraPoster }} alt="Hydra building a layered 3D scene graph of a Replica room next to the camera view and its labels" caption="Hydra building the layered scene graph (objects, places, room) used as the map in phase 1." basis="simulation" />
-
-The map model tied the controls on real data, and the study showed why:
-
-- **Half of the apparent gap was particle-filter noise.** Two seeds of the same plain filter agree on only 53–60 % of
-  poses, so all variants now share particles.
-- **Recognising the place is the bottleneck, not the map.** On real images 46 % of object patches get the wrong object
-  label. Where labels mislead, every filter agrees on the same wrong place.
-- **Two simpler fixes helped every system.** Structure-aware labels (wall and floor patches get no object label)
-  lifted RIO10 success from 0.53 to 0.65. A *chain* confidence cut wrong answers among the most confident half
-  from 0.40 to 0.28.
-
-<Figure src={failure} alt="Failure browser: camera view with mislabelled floor patches and top-down particles of both filters converging on the same wrong place" caption="The diagnosis in one picture: 110 spurious labels on the floor pull both filters to the same wrong place. No map model can notice that, so phase 2 attacks the pose itself." wide />
-
-## Phase 2: getting the pose right
-
-The plain localizer reduces every object to one mean descriptor, so two views of different parts of the same wall look
-identical. Phase 2 adds geometry. Each method was frozen and had to pass a pre-written validation gate before it was
-run on the replication rooms.
-
-<Flow
-  label="Pose-correction pipeline"
-  steps={[
-    { title: 'Query', sub: 'RGB-D frames from a short sequence or continuous video', kind: 'io' },
-    { title: 'Spatial DINO patches', sub: 'patch descriptors with 3D positions, voted across the room (D52 → D59)' },
-    { title: 'Depth check', sub: 'keep a proposal only if it also explains the observed depth (D53)', kind: 'model' },
-    { title: 'Depth trajectory', sub: 'label-free global depth search + ICP motion links, pooled causally' },
-    { title: 'Mesh refinement', sub: 'robust depth residuals over the last 4 endpoints', kind: 'io' },
-  ]}
-/>
-
-1. **Depth-verified patches (D53).** Keep a sparse grid of DINOv2 patch descriptors *with their 3D positions*, match
-   query patches across five frames, and accept a pose only if it also explains the observed depth.
-2. **Room-wide appearance voting and video (D59, D62).** Vote for candidate poses across the whole room, re-rank them
-   by appearance, and carry the previous pose forward through continuous video.
-3. **Depth trajectory, the biggest gain.** A label-free global search matches the room's dominant surface directions
-   and voxel correlation. Projective point-to-plane ICP links consecutive depth frames; a link counts only if it is
-   well conditioned and forward–reverse consistent. Past poses are carried forward through these links and pooled by
-   agreement, using only past frames, so it can run online.
+To test whether this helped, I kept the predicted poses fixed on 836 sequences from 209 rooms in 3RScan.
+Each scoring method got to accept its most confident half. The interesting cases were the ones where
+the two methods disagreed.
 
 <BarCompare
-  title="RIO10 replication rooms: correct poses out of 150 (0.5 m / 10°)"
-  afterName="correct poses"
+  title="Which mistakes did the confidence score catch?"
+  beforeName="Fixed map"
+  afterName="Grouped uncertainty"
+  max={60}
+  lowerIsBetter
+  rows={[
+    { label: 'Errors scoring ≥ 0.90', before: 20, after: 13 },
+    { label: 'Errors in top 418', before: 48, after: 52 },
+  ]}
+  basis="test"
+  caption="The first row counts confident mistakes across all 836 queries. The second gives each method exactly 418 decisions. At equal coverage the change in error rate was +0.96 percentage points (95% room bootstrap interval −1.67 to +4.31)."
+/>
+
+The two methods agreed on 330 poses to accept. The grouped model traded away 88 poses containing
+24 mistakes and brought in 88 containing 28. It made fewer confident mistakes, but I couldn't show that
+it picked a safer set of poses.
+
+## What the camera was matching
+
+<Figure src={failure} alt="Camera image with false object matches on the floor and two particle clouds converging on the wrong part of the map" caption="In this frame, 110 patches on the floor received object labels. Both filters settled on the same wrong location." wide />
+
+I had been asking patches of floor to choose which piece of furniture they looked most like. Letting
+walls and floors compete for the match raised success from **79 to 98 of 150** on the five odd-numbered RIO10 validation
+rooms. I used the five even-numbered rooms for a separate 150-query replication.
+
+I then kept the 3D position of each visual patch so I could check whether a candidate pose
+explained the depth across five frames.
+
+On a follow-up using the same 209 rooms in 3RScan, that check raised success from **507 to 603 of 836**.
+It recovered 106 sequences and lost ten. I'd already seen the first results on those rooms, so I treated
+this as an exploratory comparison.
+
+<Figure
+  video={{ slug: 'scene-graph-localization', name: 'recovered', poster: recoveredPoster }}
+  alt="A RIO10 query where room-wide appearance voting finds a pose four centimetres from the recorded camera position"
+  caption="An example where the first set of candidates missed. Searching across the whole room found a pose just 4 cm and 1.8° from the reference."
+  basis="validation"
+/>
+
+## Following the camera through a room
+
+A single view can make two walls look identical. A short walk gives me another clue. I can align each
+depth frame to the previous one with point-to-plane ICP, carry earlier pose estimates forward and check
+which ones still fit the room mesh. I discard motion links that disagree when I reverse the alignment.
+
+<BarCompare
+  title="Correct poses on five RIO10 replication rooms"
+  afterName="Queries out of 150"
   max={150}
   rows={[
-    { label: 'Plain particle filter (start)', after: 89 },
-    { label: 'D53 depth-verified DINO patches', after: 98 },
-    { label: 'D59 room-wide appearance voting', after: 104 },
-    { label: 'D62 + continuous video', after: 106 },
-    { label: 'Depth-only trajectory, causal', after: 113 },
-    { label: 'D53 + depth trajectory, causal', after: 126 },
+    { label: 'Single depth frame', after: 85 },
+    { label: 'Depth tracking', after: 113 },
+    { label: 'Tracking + visual anchors', after: 126 },
   ]}
   basis="validation"
-  caption="Five replication rooms, 150 queries, settings frozen on separate validation rooms. The final method gains 21 queries over D62 and loses 1 (+13.3 pp, room-bootstrap 95 % CI +6.0 to +20.0). Median error falls from 16.8 cm / 3.1° to 8.5 cm / 2.6°."
+  caption="Success requires both 50 cm and 10°. RIO10 provides rendered depth. The last run also uses visual poses that depend on gravity and noisy relative motion derived from the reference trajectory."
 />
 
 <Figure
   video={{ slug: 'scene-graph-localization', name: 'trajectory', poster: trajPoster }}
-  alt="Top-down RIO10 room with the recorded camera path; at each endpoint the estimates of D53, depth-only and D53 plus depth trajectory appear next to the real query image, with a running score"
-  caption="Replication room 10. At each of 30 endpoints: the real query image, the recorded pose and every method's estimate. The depth trajectory keeps the camera where image-only guesses jump: 25/30 correct, against 16 for D53 and 18 for D62."
+  alt="RIO10 room 10 viewed from above, with the recorded path and camera pose estimates beside each query image"
+  caption="In room 10 the combined tracker gets 25 of 30 poses right. The map shows where a plausible view can still put the camera on the wrong side of the room."
   basis="validation"
 />
 
-**It holds on a large held-out set.** On 836 fresh 3RScan sequences from 209 rooms, opened once, depth-verified
-patches (D53) raised success from **60.6 % to 72.1 %** (+11.5 pp, paired 95 % CI +9.0 to +14.2): 106 sequences gained,
-10 lost. Calibration error fell from 0.125 to 0.054.
+## Putting pose refinement on a Galaxy S24+
 
-<Figure
-  video={{ slug: 'scene-graph-localization', name: 'recovered', poster: recoveredPoster }}
-  alt="A RIO10 query where the earlier method misses and room-wide appearance voting proposes a new candidate that lands 4 cm from the recorded pose"
-  caption="A recovered query: D53 misses, D59's room-wide voting proposes a new candidate, final error 0.04 m / 1.8°."
-  basis="validation"
-/>
-
-### Transfer to a real depth sensor: 7-Scenes
-
-RIO10 depth is rendered from scans. On 7-Scenes the input is **real Kinect depth**, with the model and thresholds frozen
-on RIO10, no retuning. On the dense test (every 10th frame of the 9 official test recordings) the depth tracker places
-**831 of 876 frames within 5 cm and 5°**, median error 1.14 cm / 1.07°, ahead of DSAC* RGB, HLoc and R2D2 on identical
-frames.
-
-<BarCompare
-  title="7-Scenes: frames within 5 cm and 5° (of 876)"
-  afterName="frames"
-  max={876}
-  rows={[
-    { label: 'DSAC* RGB-D', after: 868 },
-    { label: 'Depth-only, causal (ours)', after: 831 },
-    { label: 'DSAC* RGB', after: 786 },
-    { label: 'HLoc', after: 783 },
-    { label: 'R2D2 RGB-D', after: 766 },
-    { label: 'Active Search', after: 684 },
-  ]}
-  basis="benchmark"
-  caption="Published methods on the same timestamps, scored against the depth-based (D-SLAM) reference. At the coarse 0.5 m / 10° threshold ours places 848 of 876, and that holds under the SfM reference too."
-/>
+I ported the geometric solver to **C++ with the Android NDK**. To isolate what refinement added, I
+replayed the same recorded Kinect frames twice on the phone. One run returned the cached initial pose
+from a learned localizer. The other started there and aligned the depth image to the mesh. When the
+current view gave weak support, the solver also tried poses propagated from 6, 8 and 12 frames earlier.
 
 <Figure
   video={{ slug: 'scene-graph-localization', name: 'sevenscenes', poster: sevenPoster }}
-  alt="7-Scenes chess sequence: the depth tracker follows the Kinect camera through the room frame by frame"
-  caption="7-Scenes chess, test sequence 3: 94 of 97 frames within 5 cm and 5°."
+  alt="The depth tracker follows a Kinect camera through the 7-Scenes chess room"
+  caption="An example of tracking on recorded Kinect depth from 7-Scenes. The phone benchmark uses recorded 7-Scenes frames with a separate pose initializer."
   basis="benchmark"
 />
 
-### A confidence you can trust
+<BarCompare
+  title="Galaxy S24+ replay · within 5 cm and 5°"
+  beforeName="Initial pose"
+  afterName="Refined pose"
+  max={100}
+  unit="%"
+  rows={[
+    { label: 'Depth SLAM · dev', before: 17.3, after: 90.1 },
+    { label: 'SfM · dev', before: 9.9, after: 19.0 },
+    { label: 'Depth SLAM · cal', before: 28.8, after: 79.9 },
+    { label: 'SfM · cal', before: 19.3, after: 51.1 },
+  ]}
+  basis="hardware"
+  caption="The development set has 1,472 frames and the calibration set has 792. Each pair of rows scores identical predictions against two different reference trajectories. Both sets informed development."
+/>
 
-A pose is only useful if the robot knows when to doubt it. D62's confidence ranks right answers above wrong ones:
-among its 75 most confident answers only 8 are wrong (15 for D53), and keeping the 30 most confident gives just 2
-errors. When it says 0.8–0.9 it is right 83 % of the time. At the very top it is slightly optimistic: it claims 0.97 on
-average and is right 89 % of the time.
+Against depth SLAM, median position error fell from **12.05 cm to 2.01 cm** on the development replay.
 
-<Figure src={calibration} alt="Left: reliability diagram of reported confidence against the fraction actually correct for D53 and D62. Right: error rate among kept answers as unsure answers are rejected" caption="Left: when D62 says X % sure, it is right close to X % of the time. Right: rejecting unsure answers removes errors; D62 stays below D53 at almost every coverage. RIO10 replication, 150 queries, Wilson 95 % intervals." basis="validation" wide />
+**Which reference should I trust?** Aligning depth to a mesh favours the trajectory built from depth.
+Structure from motion (SfM) estimates camera poses from colour images. On a separate set of 876 frames,
+the two reference trajectories themselves agreed within 5 cm and 5° only 436 times. That makes the gap
+between 90.1% and 19.0% a central part of the result.
 
-No paper we found reports calibration of pose correctness on these benchmarks, so the closest reference is
-**RIC-Loc** (2026), which reports failure-detection AUROC and risk–coverage. D62 reaches **AUROC 0.81** and closes
-**69 %** of the gap between random and perfect rejection, on par with RIC-Loc (0.77–0.82, 54–72 %) and far above
-simple signals such as inlier count or retrieval score (0.50–0.56).
+One fix came from looking at upright views in the office. A height correction was pulling good surface
+alignments away from the solution. I now skip it on strong fits and reduce it when the visible surfaces
+already constrain height. On the development set, the change recovered 14 SfM successes and lost one.
 
-<Figure src={vsPublished} alt="Bar charts: AUROC and share of the risk–coverage gap closed for our D62 and D53 against RIC-Loc on four datasets and simple baselines" caption="Our confidence next to RIC-Loc and simple baselines. Not head-to-head: datasets differ, and RIC-Loc counts a failure at 5 cm / 5° on 7-Scenes where we use 0.5 m / 10°." basis="validation" wide />
+Across two full-depth runs, the solver took **4.23 ms at the median** and **8.68 ms at the 95th percentile**.
+That excludes computing the initial pose, loading data, camera capture and display. My 8 ms target still
+gets missed on slower frames.
 
-## What's next
+## How the live demo works
 
-The replication rooms were used earlier in the project, so the next step is a single frozen run on recordings never
-used before (an RIO10 official-test submission). After that: real IMU odometry instead of benchmark gravity, a
-confidence output for the depth trajectory, and the scene graph back in the loop, to decide which motion links and
-anchors to trust when the map has drifted.
+I built a separate Android demo for walking through a room twice. The first walk builds the map. On
+the second, a laptop connected over USB matches image features to the map to give the phone a starting
+pose. The phone tracks motion between updates and previews the depth correction.
 
-## What I learned
+<Flow
+  label="From an RGB-D mapping walk to three pose overlays in the Android demo"
+  steps={[
+    { title: 'Map the room', sub: 'Record colour, depth and camera poses', kind: 'io' },
+    { title: 'Find the camera', sub: 'Match ORB features to 3D points and solve for pose on the laptop' },
+    { title: 'Track and refine', sub: 'ARCore motion and mesh alignment on the phone', kind: 'model' },
+    { title: 'Compare poses', sub: 'Initial estimate, proposed correction and accepted result', kind: 'io' },
+  ]}
+  caption="The replay numbers above come from recorded inputs. Measuring the live demo in a new room needs an independent camera reference."
+/>
 
-- **A rigorous negative result points the way.** Phase 1 did not confirm the hypothesis, but its controls showed
-  exactly where the errors came from, and every phase-2 gain attacks that bottleneck.
-- **Freeze, gate, then replicate.** Every method was frozen and passed a written validation gate before it touched the
-  replication rooms. Several promising ideas (LoFTR, RootSIFT PnP) were dropped at the gate.
-- **Geometry checks appearance.** Appearance proposes candidate poses, and depth decides which to accept. On RIO10
-  validation, adding the depth check to the patch proposals lifted success from 102 to 114 of 150.
-- **Audit failures before building.** Of 28 validation failures, 22 never had a correct candidate. That pointed the
-  work at candidate generation (the depth trajectory) instead of a better selector.
+## The failure I want to catch next
+
+On the development replay, median rotation error against depth SLAM fell from 1.82° to 0.81°.
+But the 95th percentile rose from **32.75° to 104.46°**. A convincing wrong turn can influence every
+pose that follows. My next test is whether the phone can detect that turn early enough to ask for a
+new view before it carries the error down the corridor.
