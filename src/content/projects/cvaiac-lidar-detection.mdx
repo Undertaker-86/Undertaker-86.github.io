@@ -1,7 +1,7 @@
 ---
-title: 'Two-stage 3D car detection from LiDAR point clouds'
+title: 'Two-stage 3D car detection from LiDAR point clouds: 1st place'
 short: 'LiDAR detection'
-summary: 'A two-stage LiDAR 3D car detector refined from canonical coordinates to an 8-model multi-frame ensemble, reaching 98.60 / 98.44 / 89.90 AP11 on Codabench test (+27.69 Moderate and +25.12 Hard over baseline).'
+summary: 'A two-stage LiDAR 3D car detector refined from canonical coordinates to an 8-model multi-frame ensemble, taking 1st place on the Project 2 leaderboard with 98.60 / 98.44 / 89.90 Codabench test AP11.'
 org: 'ETH Zurich'
 context: 'Computer Vision and AI for Autonomous Cars · Project 2'
 role: 'Detector implementation, Problem 3 ablation, analysis and visualisations'
@@ -12,11 +12,13 @@ categories: ['Perception', 'Learning & RL']
 stack: ['PyTorch', 'PointNet++', 'BEV CenterPoint', 'Multi-frame ICP', 'EdgeConv + Transformer', 'XGBoost', 'RTX 5080']
 featured: true
 order: 4
+award: '1st place · course leaderboard'
 cover: '../../assets/cvaiac-lidar-detection/camera-poster.jpg'
 coverAlt: 'KITTI camera image of a road with the LiDAR detector’s 3D car boxes projected onto it, above a bird’s-eye view of the scan'
 video: 'camera'
-headline: 'Test AP 98.60 / 98.44 / 89.90'
+headline: '1st place · Test AP 98.60 / 98.44 / 89.90'
 metrics:
+  - { value: '1st', label: 'Place on the Project 2 Codabench leaderboard (team 13)', basis: 'test' }
   - { value: '98.60 / 98.44 / 89.90', label: 'Codabench test AP11 easy / moderate / hard (final 8-family ensemble)', basis: 'test', note: '+27.69 Moderate and +25.12 Hard over Problem 2 baseline (78.91 / 70.75 / 64.78)' }
   - { value: '99.75 / 99.46 / 90.60', label: 'Sequence-grouped validation AP11 (1,712 frames, 185 ICP components)', basis: 'validation', note: '209 Moderate false positives' }
   - { value: '7.67× / 8.85×', label: 'Far-range (≥ 40 m) point density gain via multi-frame ICP aggregation', basis: 'benchmark', note: 'test / validation' }

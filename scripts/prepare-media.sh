@@ -86,6 +86,10 @@ vid "$K/gv2mh_best_grid.mp4"                     $S kick-grid 0 6.6 1280 1 25 26
 PS="$R/kicking_t1/outputs/reports/ppo_search_2026-11-28/media"
 vid "$PS/best_behind_s3_c5_1870.mp4"             $S search-behind 0 41.6 960 1 25 29 0.5
 vid "$PS/milestone_s3_c3_1122.mp4"               $S search-mix 0 42.3 960 1 25 29 0.5
+# DR / DA results (Dec 2026)
+DRG="$R/kicking_t1/offline/dr_da_2026-12/presentation_graphics"
+img "$DRG/dr_results.png"                        $S dr-results.png 1800
+img "$DRG/da_results.png"                        $S da-results.png 1800
 
 # ---------------------------------------------------------------- 2 Header Net
 S=header-net; H="$R/portfolio/resources/header_net"

@@ -8,7 +8,7 @@ role: 'Chose the approach, built the tasks, rewards, curricula and benchmarks, t
 team: 'NomadZ team (shared training framework); kicking skill by me'
 start: 2026-11-01
 categories: ['Robotics', 'Learning & RL', 'Planning & Control']
-stack: ['Isaac Sim 5.1', 'Isaac Lab 2.3.2', 'rsl_rl (PPO + AMP)', 'MuJoCo', 'Diffusion policy', 'PyTorch · RTX 5080']
+stack: ['Isaac Sim 5.1', 'Isaac Lab 2.3.2', 'rsl_rl (PPO + AMP)', 'Domain Randomization & Adaptation', 'MuJoCo', 'Diffusion policy', 'PyTorch · RTX 5080']
 featured: true
 order: 1
 cover: '../../assets/nomadz-kicking/film-a1-poster.jpg'
@@ -16,11 +16,11 @@ coverAlt: 'Camera flying over 100 parallel Isaac Lab training environments, each
 video: 'film-a1'
 headline: '93 % far goals from any start'
 metrics:
-  - { value: '92.7 %', label: 'Far goals from random starts, ball anywhere 0.5–4 m away, behind the robot included', basis: 'simulation', note: 'MuJoCo, mean of 2 × 4 000 episodes' }
-  - { value: '99.3 %', label: 'Ball found within 6 s by head scan and turning', basis: 'simulation' }
-  - { value: '40 → 78 %', label: 'Far goals on the original fixed-start benchmark (3.75–4.5 m)', basis: 'simulation', note: '5 000 shots per validation' }
+  - { value: '92.7 %', label: 'Far goals from random starts (0.5–4 m, behind included), 0.6 % falls', basis: 'simulation', note: 'MuJoCo, mean of 2 × 4 000 episodes' }
+  - { value: '56.9 → 80.0 %', label: 'Far goals under full 8-group domain randomization in MuJoCo', basis: 'simulation', note: 'out-of-distribution shift suite 57.8 → 77.0 %; v2 close starts 69.9 → 92.5 %' }
+  - { value: '40 → 83 %', label: 'Far goals on the fixed-start benchmark (3.75–4.5 m)', basis: 'simulation', note: '5 000 shots per validation; DR-hardened policy' }
+  - { value: '89.5 / 75.0 %', label: 'Interceptable inside-foot passes (short 1–4 m / end-to-end walk → pass)', basis: 'simulation', note: 'MuJoCo; 0.0 % falls end-to-end' }
   - { value: '99.5 %', label: 'Kicks that end in a balanced neutral stand', basis: 'simulation' }
-  - { value: '0.6 %', label: 'Falls, all phases of the skill', basis: 'simulation' }
 links:
   - { label: 'Detailed technical write-up', href: '/projects/nomadz-kicking/details' }
 codeNote: 'The code lives in the NomadZ team repositories, which are not public.'
@@ -39,6 +39,8 @@ import searchPoster from '~/assets/nomadz-kicking/search-behind-poster.jpg';
 import mixPoster from '~/assets/nomadz-kicking/search-mix-poster.jpg';
 import LineChart from '~/components/LineChart.astro';
 import curve from '~/data/charts/search-kick.json';
+import drResults from '~/assets/nomadz-kicking/dr-results.png';
+import daResults from '~/assets/nomadz-kicking/da-results.png';
 
 ## Problem
 
@@ -294,6 +296,63 @@ close), even though it now also has to search, turn and stand.
   caption="Side, front, side and behind starts (an earlier checkpoint from the same line): three goals and one wide miss, touches after 3–6 s, the stand held after every kick."
   basis="simulation"
 />
+
+## Part 4: domain randomization, domain adaptation, and passing
+
+A policy that scores on nominal physics still has to survive real-world uncertainty: heavy payloads, worn turf,
+motor strength spread, actuator/sensor latency, camera mount offsets, moving balls, and external pushes.
+
+### Staged domain randomization (DR)
+
+I audited every physics perturbation and built an **8-group staged DR curriculum** in Isaac Lab (command and
+proprioception latency via physics-rate sample rings, bilateral Kp/Kd and leg strength scaling, camera mount
+extrinsics, moving-ball starts, calibrated ball restitution and rolling resistance, trunk/link inertia with ±2 kg
+payload, additive Coulomb joint friction, and external velocity pushes). To evaluate fairly, I built immutable
+MuJoCo **DR** (full training box) and **Shift** (one parameter per episode pushed to the 1.0–1.25× outer shell)
+test manifests on harder 0.5–1.0 m close starts (v2 protocol).
+
+<BarCompare
+  title="DR-hardened policy (d2_c14_10846) vs. start checkpoint (MuJoCo, far goals)"
+  beforeName="Start (s3_c12_4488)"
+  afterName="Staged DR (d2_c14)"
+  unit=" %"
+  max={100}
+  rows={[
+    { label: 'v2 nominal (0.5–1 m starts)', before: 69.9, after: 92.5 },
+    { label: 'DR suite (all 8 groups)', before: 56.9, after: 80.0 },
+    { label: 'Shift suite (1.0–1.25× OOD)', before: 57.8, after: 77.0 },
+    { label: 'Fixed starts (3.75–4.5 m)', before: 81.7, after: 83.0 },
+  ]}
+  basis="simulation"
+  caption="Mean of two full MuJoCo validations per suite. Staged DR lifted DR-suite far goals by +23.1 pts (close 75.2 → 91.1 %, falls 6.4 → 3.5 %) and OOD shift far goals by +19.2 pts (close 73.4 → 88.9 %)."
+/>
+
+<Figure src={drResults} alt="Domain randomization progression across nominal, DR, shift, and fixed suites in MuJoCo" caption="Staged 8-group domain randomization results across MuJoCo nominal, DR, and out-of-distribution shift suites." basis="simulation" />
+
+### Domain adaptation (DA) ablation
+
+To test whether online adaptation could beat DR alone under out-of-distribution shifts, I trained a matched
+**0.5 s proprioceptive history-encoder** adaptation arm (`d3_c14_10846`) end-to-end with PPO on the exact same
+14-chunk DR schedule, entering the actor through zero-initialised columns.
+
+- **Paired MuJoCo result:** Adaptation reduced falls across every suite (nominal **0.80 %** vs 1.16 %, DR
+  **2.95 %** vs 3.5 %, shift **4.0 %** vs 4.7 %), but trailed DR-only on shift far-goal rate (**75.8 % vs
+  77.0 %**, −1.3 pts) and DR far-goal rate (**77.0 % vs 80.0 %**).
+- **Latent-zeroing ablation:** Zeroing the history latent cost **1.8 pts** on DR far goals and **0.0 pts** on
+  shift far goals. Most shift misses are wide aim errors (camera mount / ball roll) that 0.5 s of proprioception
+  cannot observe before impact—giving a clear, evidence-backed decision to ship the simpler DR-only policy.
+
+<Figure src={daResults} alt="Paired comparison of DR-only versus proprioceptive history-encoder domain adaptation across MuJoCo suites" caption="Matched DR-only vs. history-encoder adaptation: lower falls everywhere, but no aim gain under OOD shift." basis="simulation" />
+
+### Inside-foot passing and get-up skills
+
+- **Humanoid passing (`FINAL_pass_t7`):** Fine-tuned an AMASS inside-foot pass-motion tracker (`pt_s1`) with a
+  ball, contact planner, and roll-law launch target, chained after `walk-v4` for any direction. In MuJoCo
+  validation, it achieved **46.5 % strict / 89.5 % interceptable** on 1–4 m short passes (0.08 % falls) and
+  **40.9 % strict / 75.0 % interceptable** end-to-end walk-to-pass in any direction (**0.0 % falls**).
+- **Get-up AMP & sim-to-sim contacts (`nomadz_lab`):** Developed failure-weighted posture sampling and
+  wide-friction AMP get-up policies, diagnosing the Isaac-to-MuJoCo transfer gap to URDF colliders and contact
+  softness and passing the MuJoCo transfer gate.
 
 ## What I learned
 

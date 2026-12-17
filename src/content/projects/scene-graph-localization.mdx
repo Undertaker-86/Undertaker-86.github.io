@@ -19,8 +19,8 @@ headline: '4.1 cm real-room · 4.7 ms live S24+'
 metrics:
   - { value: '4.10 cm / 1.16°', label: 'Zero-shot median error in a real home room (100 % ≤ 50 cm, 94.9 % ≤ 10 cm)', basis: 'hardware', note: '175 tag-free frames on S24+; AprilTag metric GT (0.90 cm residual)' }
   - { value: '4.74 ms', label: 'Median live native C++17 ICP solver time on Galaxy S24+ (1,393 queries)', basis: 'hardware', note: 'corrects 23.3 cm median VIO drift; 198 bad jumps/tilts blocked' }
-  - { value: '12.05 → 2.01 cm', label: 'S24+ 7-Scenes median error after native C++17 motion ICP (90.1 % strict)', basis: 'hardware', note: '1,472 frames in 4.14 ms; DINOv2-Small FP16 retrieval in 28.0 ms on Hexagon NPU' }
-  - { value: '99.3 / 94.2 %', label: 'Desktop coarse / strict accuracy on 7-Scenes Lockbox (VGGT-1B + ICP + D66)', basis: 'benchmark', note: '1,000 unseen frames; 50.1 % coverage at 1.60 % selective risk (8/501)' }
+  - { value: '12.05 → 2.01 cm', label: 'S24+ 7-Scenes median error after native C++17 motion ICP (90.1 % strict: ≤ 5 cm, 5°)', basis: 'hardware', note: '1,472 frames in 4.14 ms; DINOv2-Small FP16 retrieval in 28.0 ms on Hexagon NPU' }
+  - { value: '99.3 / 94.2 %', label: 'Desktop coarse (≤ 50 cm, 10°) / strict (≤ 5 cm, 5°) on 7-Scenes Lockbox', basis: 'benchmark', note: 'VGGT-1B + ICP + D66 on 1,000 unseen frames; 50.1 % coverage at 1.60 % risk (8/501)' }
 codeNote: 'Project code is not published, per ETH course policy.'
 ---
 
@@ -78,6 +78,9 @@ To replace heuristic particle filtering with a calibrated 6-DoF pipeline, I pair
 desktop, `DINOv2-Small` on mobile) with multi-view geometry (`VGGT-1B` as desktop reference, `DA3-Small` at 34M
 parameters for mobile), point-to-plane depth-to-mesh ICP, and a cross-modal selective-risk gate (`D66`) that
 abstains when visual and geometric evidence disagree.
+
+Throughout the benchmarks below, **coarse** accuracy means within **50 cm and 10°** of ground truth, and
+**strict** accuracy means within **5 cm and 5°**.
 
 <Figure src={progression} alt="Accuracy and median position error progression from SG2Loc baseline to VGGT-1B, Galaxy S24+ Motion ICP, and real home-room hardware validation" caption="System progression from the SG2Loc baseline (~79–81 % coarse) to desktop VGGT-1B + D66 (99.3 % coarse / 94.2 % strict), S24+ Motion ICP (2.01 cm median), and zero-shot real home-room hardware validation (4.10 cm median)." basis="benchmark" wide />
 
