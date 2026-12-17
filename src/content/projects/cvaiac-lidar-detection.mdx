@@ -1,28 +1,27 @@
 ---
 title: 'Two-stage 3D car detection from LiDAR point clouds'
 short: 'LiDAR detection'
-summary: 'A PointNet++-style two-stage detector for cars in LiDAR scans. Refining proposals in each box’s canonical frame lifted hard-case AP from 76.0 to 89.4 on validation; BEV ensembles and learned point verifiers then pushed it to 96.83.'
+summary: 'A two-stage LiDAR 3D car detector refined from canonical coordinates to an 8-model multi-frame ensemble, reaching 98.60 / 98.44 / 89.90 AP11 on Codabench test (+27.69 Moderate and +25.12 Hard over baseline).'
 org: 'ETH Zurich'
 context: 'Computer Vision and AI for Autonomous Cars · Project 2'
 role: 'Detector implementation, Problem 3 ablation, analysis and visualisations'
 team: 'Team 13'
 start: 2026-10-20
-end: 2026-11-22
+end: 2026-12-17
 categories: ['Perception', 'Learning & RL']
-stack: ['PyTorch', 'PointNet++', 'Two-stage detection', 'RTX 5080', 'Matplotlib / video tooling']
+stack: ['PyTorch', 'PointNet++', 'BEV CenterPoint', 'Multi-frame ICP', 'EdgeConv + Transformer', 'XGBoost', 'RTX 5080']
 featured: true
 order: 4
 cover: '../../assets/cvaiac-lidar-detection/camera-poster.jpg'
 coverAlt: 'KITTI camera image of a road with the LiDAR detector’s 3D car boxes projected onto it, above a bird’s-eye view of the scan'
 video: 'camera'
-headline: 'Hard AP 76.0 → 96.83'
+headline: 'Test AP 98.60 / 98.44 / 89.90'
 metrics:
-  - { value: '96.83', label: 'Validation hard AP11 after BEV ensembles + point verifiers (easy 97.08, moderate 96.59)', basis: 'validation' }
-  - { value: '95.1 / 90.1 / 89.4', label: 'Validation AP11 easy / moderate / hard, canonical refinement', basis: 'validation' }
-  - { value: '+13.4', label: 'AP points on hard cars over the baseline', basis: 'validation' }
-  - { value: '72 → 87 %', label: 'Cars localised within IoU 0.5 (all 7 248 val cars)', basis: 'validation' }
-  - { value: '22.7 → 12.1 cm', label: 'Median box-centre error', basis: 'validation' }
-codeNote: 'Course solution code is not published, per ETH course policy. No test-set score exists (no Codabench upload).'
+  - { value: '98.60 / 98.44 / 89.90', label: 'Codabench test AP11 easy / moderate / hard (final 8-family ensemble)', basis: 'test', note: '+27.69 Moderate and +25.12 Hard over Problem 2 baseline (78.91 / 70.75 / 64.78)' }
+  - { value: '99.75 / 99.46 / 90.60', label: 'Sequence-grouped validation AP11 (1,712 frames, 185 ICP components)', basis: 'validation', note: '209 Moderate false positives' }
+  - { value: '7.67× / 8.85×', label: 'Far-range (≥ 40 m) point density gain via multi-frame ICP aggregation', basis: 'benchmark', note: 'test / validation' }
+  - { value: '22.7 → 12.1 cm', label: 'Median box-centre error from canonical-frame refinement alone', basis: 'validation', note: 'hard AP 76.0 → 89.4; ≥ 40 m recall 41 → 66 %' }
+codeNote: 'Course solution code is not published, per ETH course policy.'
 credits: 'Team 13, CVAIAC 2026. Camera images: KITTI Vision Benchmark (Geiger et al., CC BY-NC-SA 3.0).'
 ---
 
@@ -92,10 +91,39 @@ fell from 3.0° to 1.4°.
 
 ## Pushing hard AP further
 
-After the ablation I kept going on the hard cars. Fusing the grid refiner with an ensemble of bird's-eye-view (BEV)
-detectors reached 95.28 hard AP. Training BEV models with matched scene and box augmentation, then rescoring
-detections with an ensemble of learned point verifiers that separate hard true matches from likely false positives,
-reached **96.83 hard AP** (easy 97.08, moderate 96.59) on the same 1 712-frame validation split at 0.5 3D IoU.
+After the ablation, diagnosing missed cars showed why the canonical model topped out below 90 Hard AP: the
+11-point AP evaluator needs 5,197 matches among 5,329 Hard cars to fill its last recall sample, and even keeping
+every supplied proposal left us 34 cars short. Pairing a proposal-aligned **Grid refiner** (5×3×3 Gaussian-pooled
+canonical features, IoU-calibrated confidence) with a whole-scene **BEV CenterPoint detector** filled that 11th
+sample and reached **95.28 Hard AP** on validation. Adding a 48-point learned verifier, local ground-plane height
+and free-space ray checks lifted validation to **97.08 / 96.59 / 96.83** using only training frames.
+
+## Multi-frame geometry and Codabench test results
+
+To push test-set precision further without leaking consecutive frames across cross-validation folds, we made three
+final upgrades:
+
+- **Sequence-grouped 5-fold CV.** We registered adjacent scans with ICP and grouped connected components into five
+  folds (185 components across the 1,712 validation frames, with no ICP links crossing fold boundaries) to fit
+  gradient-boosted rankers cleanly.
+- **Multi-frame LiDAR densification.** Aggregating neighbouring scans via ICP increased point density beyond 40 m by
+  **8.85×** on validation and **7.67×** on test, providing 84 densified geometric/van-truck/halo features plus 32
+  closest-scan features to separate distant cars from vans, trucks and clutter.
+- **Final 8-family ensemble.** We combined a 0.25 m-pillar BEV detector with 4-view test-time augmentation
+  (**99.41 %** Moderate recall alone; **99.62 %** in the union pool), a background false-positive prior
+  (**0.9033 AUC**), a 3D point-crop verifier pairing **EdgeConv** and a **geometric transformer** (**0.9895 Car
+  AUC**, **0.9750 Moderate AUC**, **0.0361 IoU MAE**), and the multi-view rankers.
+
+| Stage | Val AP11 (E / M / H) | Codabench Test AP11 (E / M / H) |
+|---|---|---|
+| Problem 2 baseline | 84.11 / 75.02 / 74.39 | 78.91 / 70.75 / 64.78 |
+| Grid + BEV + 2-ranker blend (cutoff 0.20) | 98.54 / 98.79 / 90.58 | 96.40 / 97.12 / 89.75 |
+| Multi-view consensus ranker | 99.27 / 99.42 / — | 98.56 / 98.43 / 89.83 |
+| **Final 8-family multi-frame ensemble** | **99.75 / 99.46 / 90.60** | **98.60 / 98.44 / 89.90** |
+
+On Codabench test, the final ensemble reached **98.60 / 98.44 / 89.90** (Easy / Moderate / Hard), improving over
+our Problem 2 baseline by **+27.69 Moderate** and **+25.12 Hard AP** while cutting validation Moderate false
+positives to 209.
 
 ## Seeing it on the road
 
@@ -115,6 +143,5 @@ detections. Over the full validation split, that threshold gives 92 % precision 
 ## What I learned
 
 - **Representation beats capacity.** A coordinate change with no new parameters gave +13 AP on hard cars.
-- **State the variance.** With a single seed, I reported the last-ten-epoch spread so readers can tell which
-  differences are real.
-- **Say what you didn't measure.** No test-set upload was made, so the page reports validation numbers only.
+- **Diagnose the metric's bottlenecks.** Counting missed cars revealed that the 11th AP11 recall sample could never be filled by rescoring proposals alone — which motivated the whole-scene BEV branch.
+- **Respect sequence correlation and far-range sparsity.** Grouping validation folds by ICP-registered sequences prevented optimistic leakage, and multi-frame ICP aggregation gave 7.67×–8.85× denser point clouds beyond 40 m.

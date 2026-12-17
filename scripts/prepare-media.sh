@@ -125,6 +125,19 @@ vid "$VP/media/recovered-pose.mp4"         $S recovered 0 18 1280 1 15 28 17
 vid "$VP/media/dense_7s_chess_seq-03.mp4"  $S sevenscenes 0 32.8 1280 1 15 28 16
 img "$VP/fig/f11_calibration.png"          $S calibration.png 2000
 img "$VP/fig/f12_confidence_vs_published.png" $S confidence-vs-published.png 2000
+# real-room hardware validation + live S24+ AR app (Dec 2026)
+VR="$V/real_room"
+img "$VR/figures/fig3_s24_live_demo_walkthrough.png" $S s24-live-walkthrough.png 2000
+img "$VR/figures/fig2_system_progression.png"        $S system-progression.png 2000
+img "$VR/figures/fig1_home_room_accuracy.png"        $S home-room-accuracy.png 2000
+vid "$VR/videos/00_s24_real_home_room_walk_c.mp4"    $S real-home-room 0 17.5 1120 1 20 25 8
+LIVE="$VID/$S/s24-live-full.mp4"
+if stale "$VR/videos/00b_s24_live_hardware_demo_web.mp4" "$LIVE"; then
+  ffmpeg -v error -y -i "$VR/videos/00b_s24_live_hardware_demo_web.mp4" -an \
+    -vf "fps=24,scale=-2:720:flags=lanczos,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=#0a0c0f,format=yuv420p" \
+    -c:v libx264 -preset slow -crf 29 -profile:v high -movflags +faststart "$LIVE"
+fi
+note "$LIVE"
 
 # ---------------------------------------------------------------- 6 PDM4AR
 S=pdm4ar; E="$R/ex13_portfolio"

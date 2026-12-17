@@ -1,13 +1,13 @@
 ---
 title: 'Spacecraft docking past moving asteroids'
 short: 'Spacecraft docking'
-summary: 'A planning and control agent that flies a single-thruster spaceship past planets and moving asteroids and reverses it into a narrow docking bay, using sequential convex programming, LQR tracking and online disturbance rejection.'
+summary: 'A planning and control agent (Team Bankai) that flies a single-thruster spaceship past planets and moving asteroids into a narrow docking bay using SCvx, time-varying LQR and disturbance rejection — scoring 897.84 on official test.'
 org: 'ETH Zurich'
 context: 'Planning and Decision Making for Autonomous Robots · exercise 13'
-role: 'Individual: designed, implemented and evaluated the agent'
-team: 'Individual exercise'
+role: 'Team Bankai: SCvx trajectory optimization, time-varying LQR, disturbance rejection and space-time DP'
+team: 'Team Bankai (PDM4AR 2026)'
 start: 2026-09-15
-end: 2026-11-18
+end: 2026-12-06
 categories: ['Planning & Control', 'Robotics']
 stack: ['Python', 'SCvx (CVXPY)', 'Time-varying LQR', 'Reachability DP', 'dg-commons']
 featured: true
@@ -15,11 +15,11 @@ order: 9
 cover: '../../assets/pdm4ar/docking-poster.jpg'
 coverAlt: 'Spaceship trajectory curving past a planet into a docking bay, with a disturbance burst'
 video: 'docking'
-headline: '4 / 4 docked · 0 collisions'
+headline: 'Test score 897.84 · 0 collisions'
 metrics:
-  - { value: '4 / 4', label: 'Public docking cases completed, zero collisions', basis: 'simulation' }
+  - { value: '897.84', label: 'Official private test score (vs. 875.9 TA reference, +21.94)', basis: 'test' }
+  - { value: '904.4', label: 'Mean public score across 4/4 docking cases, zero collisions', basis: 'simulation' }
   - { value: '80 / 80', label: 'Random docking scenarios succeeded, incl. 2× disturbances', basis: 'simulation' }
-  - { value: '904', label: 'Mean public score, vs. 876 for the TA reference', basis: 'simulation', note: 'TA scores are on private cases' }
 codeNote: 'Course solution code is not published, per ETH course policy.'
 ---
 
@@ -69,10 +69,11 @@ Straight-line seeds collided with asteroids in *space-time* and never converged.
 <Figure src={traj} alt="Four public docking scenarios with planned and flown trajectories" caption="All four public docking cases, closed loop: scores 919 / 888 / 918 / 893, all docked, no collisions." basis="simulation" wide />
 
 
-- Mean public score **904.4, 28.5 above the TA reference** (875.9; the TA cases are private, so this is indicative).
+- **Official test result (Team Bankai): 897.84**, **21.94 points above the TA reference** (875.9) on the private grading suite.
+- Mean public score **904.4** across all four public cases (919 / 888 / 918 / 893), all docked with zero collisions.
 - All 80 random scenarios succeed, including 32 with disturbance bursts up to twice the public strength, some
   generated only after tuning.
-- More case studies in the same course: the [multi-robot warehouse](/projects/pdm4ar-warehouse).
+- More case studies in the same course: the [multi-robot warehouse (Team Tensa Zangetsu)](/projects/pdm4ar-warehouse).
 
 ## What I learned
 
